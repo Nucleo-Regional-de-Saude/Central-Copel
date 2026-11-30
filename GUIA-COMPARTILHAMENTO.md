@@ -19,7 +19,7 @@ Tempo estimado: 10 a 15 minutos, uma única vez. Custo: o plano gratuito do Fire
 ## 3. Ligar o login com Google
 1. Menu **Criação > Authentication** → **Vamos começar**.
 2. Aba **Sign-in method** → **Google** → ativar → escolha um e-mail de suporte → **Salvar**.
-3. Aba **Configurações > Domínios autorizados** → **Adicionar domínio** → `rch-kym.github.io`.
+3. Aba **Configurações > Domínios autorizados** → **Adicionar domínio** → `nucleo-regional-de-saude.github.io`.
 
 ## 4. Criar o banco de dados
 1. Menu **Criação > Firestore Database** → **Criar banco de dados**.

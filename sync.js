@@ -72,16 +72,38 @@ function onlineList(){
  if(user&&!list.some(p=>norm(p.email)===norm(user.email)))list.push({email:user.email,name:user.name,online:true,u:new Date().toISOString()});
  return list.sort((a,b)=>b.online-a.online||a.name.localeCompare(b.name));
 }
+function loginShell(inner){
+ const L=window.COPEL_LOGOS||{};
+ return `<div class="lg"><aside class="lg-hero"><img class="lg-copel" src="${L.copel||''}" alt="COPEL"><div><h1>Compras e processos do NRS Extremo Sul em um só lugar</h1><p class="lg-lead">Acompanhe cada processo do SEI, planeje as compras do trimestre e mostre o desempenho da equipe com os mesmos dados para todos.</p>
+ <div class="lg-feat"><i><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></i><div><b>Monitoramento do SEI</b><span>Veja o que mudou, o que está parado e o que precisa de ação.</span></div></div>
+ <div class="lg-feat"><i><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></i><div><b>Planejamento de compras</b><span>Plano, compra e saldo por item, como na planilha.</span></div></div>
+ <div class="lg-feat"><i><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></i><div><b>Produtividade</b><span>Processos finalizados com NOB ou despacho de finalização.</span></div></div></div>
+ <div class="lg-foot"><img class="lg-nrs" src="${L.nrs||''}" alt="Núcleo Regional de Saúde Extremo Sul"><small>Teixeira de Freitas · BA</small></div></aside>
+ <main class="lg-side"><div class="lg-card">${inner}</div></main></div>`;
+}
+const G_ICON='<svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7a14.5 14.5 0 0 1 0-9.4l-7.9-6.1a24 24 0 0 0 0 21.6l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>';
 function loginOverlay(msg){
  let el=document.getElementById('sync-login');
  if(!el){document.body.insertAdjacentHTML('beforeend','<div id="sync-login" role="dialog" aria-modal="true"></div>');el=document.getElementById('sync-login')}
- el.innerHTML=`<div class="sync-card"><img src="assets/copel.png" alt="COPEL — NRS Extremo Sul"><h1>COPEL · NRS Extremo Sul</h1><p>Entre com a conta Google autorizada para ver e editar os dados compartilhados.</p>${msg?`<div class="sync-msg">${esc(msg)}</div>`:''}<button class="button" id="sync-go">Entrar com Google</button><small>Somente os e-mails autorizados pelo administrador têm acesso. Seus dados deste navegador só são enviados depois que você confirmar.</small></div>`;
- el.classList.add('on');document.getElementById('sync-go').onclick=async()=>{try{await backend.signIn()}catch(e){loginOverlay(e.code==='auth/popup-closed-by-user'?'Login cancelado.':'Não foi possível entrar: '+(e.message||e.code||'erro'))}};
+ el.innerHTML=loginShell(`<h2>Entrar</h2><p class="lg-sub">Use a conta Google autorizada para ver e editar os dados compartilhados com a chefia.</p>${msg?`<div class="lg-msg">${esc(msg)}</div>`:''}<button class="lg-btn" id="sync-go">${G_ICON}<b>Entrar com Google</b></button><div class="lg-note"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Somente e-mails autorizados têm acesso. Na primeira entrada neste navegador, um backup dos dados locais é baixado antes de sincronizar.</span></div>`);
+ el.classList.add('on');
+ const go=document.getElementById('sync-go');
+ go.onclick=async()=>{go.classList.add('load');go.querySelector('b').textContent='Abrindo o Google…';try{await backend.signIn()}catch(e){loginOverlay(loginError(e))}};
+}
+function loginError(e){
+ const c=e&&e.code||'';
+ if(c==='auth/popup-closed-by-user'||c==='auth/cancelled-popup-request')return 'Login cancelado. Clique em Entrar e conclua a escolha da conta na janela do Google.';
+ if(c==='auth/popup-blocked')return 'O navegador bloqueou a janela de login. Permita pop-ups para este site (ícone na barra de endereço) e tente de novo.';
+ if(c==='auth/unauthorized-domain')return 'Este endereço ('+location.hostname+') ainda não está autorizado no Firebase. Em Authentication → Configurações → Domínios autorizados, adicione-o e tente de novo.';
+ if(c==='auth/network-request-failed')return 'Sem conexão com a internet. Verifique a rede e tente de novo.';
+ if(c==='auth/operation-not-allowed')return 'O login com Google não está ativado no Firebase (Authentication → Método de login).';
+ return 'Não foi possível entrar ('+(c||'erro desconhecido')+'). '+((e&&e.message)||'');
 }
 const hideLogin=()=>document.getElementById('sync-login')?.classList.remove('on');
 function deniedOverlay(){
  let el=document.getElementById('sync-login');if(!el)return;
- el.innerHTML=`<div class="sync-card"><h1>Sem acesso</h1><p>A conta <b>${esc(user?.email||'')}</b> não está autorizada neste espaço. Peça ao administrador para incluir este e-mail ou entre com outra conta.</p><button class="button" id="sync-out">Sair e trocar de conta</button></div>`;el.classList.add('on');document.getElementById('sync-out').onclick=()=>backend.signOut();
+ el.innerHTML=loginShell(`<h2>Sem acesso</h2><p class="lg-sub">A conta <span class="lg-em">${esc(user?.email||'')}</span> não está autorizada neste espaço. Entre com outra conta ou peça ao administrador para incluir este e-mail.</p><button class="lg-btn solid" id="sync-out">Sair e trocar de conta</button>`);
+ el.classList.add('on');document.getElementById('sync-out').onclick=()=>backend.signOut();
 }
 /* ---------- ciclo de vida ---------- */
 async function onUser(u){
