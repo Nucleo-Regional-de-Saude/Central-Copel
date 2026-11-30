@@ -1,0 +1,21 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    /* Troque os dois e-mails abaixo pelos da equipe. Escrita apenas com "por" igual ao e-mail logado. */
+    function autorizado() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['akymrocha@gmail.com', 'janiohrgjunior@gmail.com'];
+    }
+    match /workspaces/copel/docs/{docId} {
+      allow read: if autorizado();
+      allow create, update: if autorizado()
+        && request.resource.data.keys().hasOnly(['u', 'by', 'json'])
+        && request.resource.data.by == request.auth.token.email
+        && request.resource.data.u is string
+        && request.resource.data.json is string
+        && request.resource.data.json.size() < 1000000;
+      allow delete: if false;
+    }
+  }
+}
