@@ -45,6 +45,8 @@ async function firebaseBackend(){
  const [A,Au,F]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-firestore.js')]);
  const app=A.initializeApp({apiKey:CFG.apiKey,authDomain:CFG.authDomain,projectId:CFG.projectId,appId:CFG.appId}),auth=Au.getAuth(app),db=F.getFirestore(app),col=F.collection(db,'workspaces','copel','docs');
  let unsub=null;
+ /* Aquece o login: prepara a conexão com o Google ao abrir a página, para a janela abrir na hora do clique (senão o Chrome pode bloqueá-la). */
+ Au.getRedirectResult(auth).catch(()=>{});
  return {
   onAuth:cb=>Au.onAuthStateChanged(auth,u=>cb(u?{email:u.email,verified:u.emailVerified,name:u.displayName||nameOf(u.email)}:null)),
   signIn:()=>Au.signInWithPopup(auth,new Au.GoogleAuthProvider()),
@@ -88,7 +90,9 @@ function loginOverlay(msg){
  el.innerHTML=loginShell(`<h2>Entrar</h2><p class="lg-sub">Use a conta Google autorizada para ver e editar os dados compartilhados com a chefia.</p>${msg?`<div class="lg-msg">${esc(msg)}</div>`:''}<button class="lg-btn" id="sync-go">${G_ICON}<b>Entrar com Google</b></button><div class="lg-note"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Somente e-mails autorizados têm acesso. Na primeira entrada neste navegador, um backup dos dados locais é baixado antes de sincronizar.</span></div>`);
  el.classList.add('on');
  const go=document.getElementById('sync-go');
- go.onclick=async()=>{go.classList.add('load');go.querySelector('b').textContent='Abrindo o Google…';try{await backend.signIn()}catch(e){loginOverlay(loginError(e))}};
+ go.onclick=async()=>{go.classList.add('load');go.querySelector('b').textContent='Abrindo o Google…';
+  const slow=setTimeout(()=>{if(document.getElementById('sync-go')===go)go.insertAdjacentHTML('afterend','<div class="lg-msg lg-warn">A janela do Google não abriu? Procure o ícone de pop-up bloqueado na barra de endereço, permita e clique de novo.</div>')},8000);
+  try{await backend.signIn()}catch(e){loginOverlay(loginError(e))}finally{clearTimeout(slow)}};
 }
 function loginError(e){
  const c=e&&e.code||'';

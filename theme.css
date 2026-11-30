@@ -115,3 +115,5 @@ footer small{color:var(--muted)}
 .lg-note svg{flex:none;width:18px;height:18px;stroke:#1f9a8a;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;margin-top:1px}
 .lg-em{display:inline-block;background:#eef3fb;border:1px solid #e3e9f1;border-radius:8px;padding:3px 9px;font-weight:600;font-size:13px;color:#152c50}
 @media(max-width:860px){.lg{grid-template-columns:1fr;grid-template-rows:auto 1fr}.lg-hero{padding:26px 24px 24px}.lg-hero h1,.lg-lead,.lg-feat,.lg-foot{display:none}.lg-copel{height:38px}.lg-side{align-items:start;padding-top:28px}}
+
+.lg-warn{background:#fff7e0;border-color:#f2dfa1;color:#7a5b00;margin:14px 0 0}
