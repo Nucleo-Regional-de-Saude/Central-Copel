@@ -94,6 +94,12 @@ function loginOverlay(msg){
   const slow=setTimeout(()=>{if(document.getElementById('sync-go')===go)go.insertAdjacentHTML('afterend','<div class="lg-msg lg-warn">A janela do Google não abriu? Procure o ícone de pop-up bloqueado na barra de endereço, permita e clique de novo.</div>')},8000);
   try{await backend.signIn()}catch(e){loginOverlay(loginError(e))}finally{clearTimeout(slow)}};
 }
+/* Tela de espera enquanto o Firebase confirma se já há sessão (evita piscar o login e o conteúdo). */
+function splash(){
+ let el=document.getElementById('sync-login');
+ if(!el){document.body.insertAdjacentHTML('beforeend','<div id="sync-login" role="dialog" aria-modal="true"></div>');el=document.getElementById('sync-login')}
+ el.innerHTML=loginShell('<h2>Verificando acesso…</h2><p class="lg-sub">Aguarde um instante.</p><div class="lg-spin" aria-hidden="true"></div>');el.classList.add('on');
+}
 function loginError(e){
  const c=e&&e.code||'';
  if(c==='auth/popup-closed-by-user'||c==='auth/cancelled-popup-request')return 'Login cancelado. Clique em Entrar e conclua a escolha da conta na janela do Google.';
@@ -148,8 +154,10 @@ bindPage=function(){baseBind2();$('#eq-backup')?.addEventListener('click',()=>do
 (async function init(){
  paintStatus();if(!configured){if(location.hash==='#equipe')render();return}
  try{
+  splash();
+  const slowAuth=setTimeout(()=>{if(!user&&document.querySelector('#sync-login .lg-spin'))loginOverlay('A conexão com o Google está lenta. Se demorar, confira a internet e recarregue a página.')},12000);
   backend=test||await firebaseBackend();
-  loginOverlay();backend.onAuth(onUser);
+  backend.onAuth(u=>{clearTimeout(slowAuth);onUser(u)});
  }catch(e){status={state:'error',pending:0,error:'Não foi possível carregar o Firebase: '+(e.message||e)};paintStatus()}
 })();
 window.CopelSyncUI={get engine(){return engine},get status(){return status},collect,apply};

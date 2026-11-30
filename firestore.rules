@@ -5,7 +5,7 @@ service cloud.firestore {
     function autorizado() {
       return request.auth != null
         && request.auth.token.email_verified == true
-        && request.auth.token.email in ['akymrocha@gmail.com', 'janiohrgjunior@gmail.com'];
+        && request.auth.token.email in ['akymrocha@gmail.com', 'janiohrgjunior@gmail.com', 'nrsexttemporario@gmail.com'];
     }
     match /workspaces/copel/docs/{docId} {
       allow read: if autorizado();

@@ -7,5 +7,5 @@ window.COPEL_FIREBASE = {
   projectId: 'central-copel',
   appId: '1:455869168534:web:f70a95a1fe87e135803bb7',
   /* e-mails que verão e editarão os dados (precisam ser os mesmos das regras do Firestore) */
-  allowedEmails: ['akymrocha@gmail.com', 'janiohrgjunior@gmail.com']
+  allowedEmails: ['akymrocha@gmail.com', 'janiohrgjunior@gmail.com', 'nrsexttemporario@gmail.com']
 };

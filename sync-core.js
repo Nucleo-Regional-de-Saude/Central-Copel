@@ -48,12 +48,14 @@
     io.apply(key,val);meta[key]={u:doc.u,h};dirty.delete(key);applied++;
    }
    if(applied){persist();io.onApplied?.(applied)}
+   if(changes.length&&started&&!dirty.size&&!busy&&!lastError){lastSync=now();status('synced')}
    return applied;
   }
   async function start(){
    started=true;status('connecting');
    await adapter.subscribe(handleRemote,e=>{lastError=String(e&&e.message||e);status('error')});
    scan();await push();
+   if(started&&!dirty.size&&!busy&&!lastError){lastSync=lastSync||now();status('synced')}
   }
   function stop(){started=false;clearTimeout(timer);adapter.unsubscribe?.()}
   return {scan,push,schedule,handleRemote,start,stop,get meta(){return meta},get pending(){return dirty.size},hash};

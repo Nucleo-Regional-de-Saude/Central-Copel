@@ -44,7 +44,7 @@
   return {events:ev,open:[...open.entries()].sort((a,b)=>a[1]<b[1]?1:-1).map(([unit,since])=>({unit,since}))};
  }
  /* ---------- configuração ---------- */
- const DEFAULTS={attentionDays:5,criticalDays:10,signatureDays:3,otherUnitDays:10,staleDays:2,returnDays:10,deliveryDays:10,copelUnit:'COPEL',extraHolidays:[],finalization:R.DEFAULT_PATTERNS.finalization,cancellation:R.DEFAULT_PATTERNS.cancellation};
+ const DEFAULTS={attentionDays:5,criticalDays:10,signatureDays:3,otherUnitDays:10,staleDays:2,returnDays:10,deliveryDays:10,copelUnit:'COPEL',extraHolidays:[],finalization:R.DEFAULT_PATTERNS.finalization,cancellation:R.DEFAULT_PATTERNS.cancellation,reversal:R.DEFAULT_PATTERNS.reversal};
  const config=c=>({...DEFAULTS,...(c||{})});
  /* ---------- modelo de um processo ---------- */
  /* p: processo da Central; deep: leitura completa do SEI (state.sei[numero]); now: ISO */
@@ -60,15 +60,23 @@
   const nob=docs.find(d=>d.phase===8);
   const finDoc=docs.slice().reverse().find(d=>d.analysis?.finalization);
   const cancDoc=docs.slice().reverse().find(d=>d.analysis?.cancellation&&!d.analysis?.finalization);
+  /* Despacho que desfaz a compra depois de emitida (fornecedor não entregou, estorno do empenho...). */
+  const revDoc=docs.slice().reverse().find(d=>d.analysis?.reversal&&!d.analysis?.finalization);
   if(finDoc&&finDoc.date)ph[9]=finDoc.date;
   m.phaseDates=PHASES.map((x,i)=>ph[i]||null);
   const reached=Object.keys(ph).map(Number);m.phase=reached.length?Math.max(...reached):0;
   const ov=p.finalOverride;
   if(ov?.status==='ativo'){m.status='ativo'}
   else if(ov?.status==='finalizado'){m.status='finalizado';m.finishedAt=ov.date||nob?.date||finDoc?.date||now;m.finishedBy='manual'}
+  else if(ov?.status==='cancelado'){m.status='cancelado';m.cancelledAt=ov.date||now;m.cancelDoc=revDoc?.number||cancDoc?.number||'';m.cancelKind='manual'}
+  else if(revDoc&&(!nob||!revDoc.date||!nob.date||revDoc.date>=nob.date)){
+   m.status='cancelado';m.cancelKind='reversal';m.cancelledAt=revDoc.date;m.cancelDoc=revDoc.number;
+   m.reversal={doc:revDoc.number,title:revDoc.title,at:revDoc.date,match:revDoc.analysis.reversal.match,note:revDoc.analysis.reversal.note||''};
+   m.cancelClosed=!!(finDoc&&finDoc.date&&revDoc.date&&finDoc.date>revDoc.date);
+   m.voidFrom=6}
   else if(nob){m.status='finalizado';m.finishedAt=nob.date;m.finishedBy='nob';m.finishDoc=nob.number}
   else if(finDoc){m.status='finalizado';m.finishedAt=finDoc.date;m.finishedBy='despacho';m.finishDoc=finDoc.number}
-  else if(cancDoc||ov?.status==='cancelado'){m.status='cancelado';m.cancelledAt=cancDoc?.date||ov.date;m.cancelDoc=cancDoc?.number||''}
+  else if(cancDoc){m.status='cancelado';m.cancelKind='deserto';m.cancelledAt=cancDoc.date;m.cancelDoc=cancDoc.number||''}
   else m.status='ativo';
   const first=movs.find(x=>/gerado/i.test(x.description))?.date||docs[0]?.date||movs[0]?.date||null;
   m.openedAt=first;const demand=docs.find(d=>d.phase===0)?.date||first;
@@ -87,7 +95,7 @@
   /* situação legível */
   const has=rx=>docs.some(d=>rx.test(lower(d.title)));
   if(m.status==='finalizado')m.situation='Finalizado ('+(m.finishedBy==='nob'?'NOB':m.finishedBy==='despacho'?'despacho':'confirmado')+')';
-  else if(m.status==='cancelado')m.situation='Cancelado / deserto';
+  else if(m.status==='cancelado')m.situation=m.cancelKind==='reversal'?(m.cancelClosed?'Cancelado após a compra':'Cancelado após a compra · estorno pendente'):'Cancelado / deserto';
   else if(m.phase===5&&has(/empenho$|^empenho|nota de empenho/)&&!has(/nota fiscal/))m.situation='Aguardando entrega';
   else if(m.phase===4&&!has(/resultado/))m.situation='PCE sem resultado';
   else if(m.phase===7)m.situation='Aguardando NOB';
@@ -102,10 +110,13 @@
   const fin=docs.filter(d=>d.analysis?.value&&(d.phase===3||/despacho/i.test(d.title)));m.value=fin.find(d=>d.phase===3)?.analysis.value??fin[0]?.analysis.value??null;
   m.items=docs.filter(d=>d.analysis?.items?.length).flatMap(d=>d.analysis.items.map(it=>({...it,doc:d.number})));
   /* Trello */
-  m.suggestedList=m.status==='finalizado'?'FINALIZAÇÃO DO PROCESSO':m.status==='cancelado'?'PCE CANCELADO':m.situation==='Aguardando entrega'?'ENTREGA DA MERCADORIA':m.phase>=7?'FINANCEIRO LIQ, RDH, ADH, NOB':PHASES[m.phase].name;
+  m.afterFinish=null;
+  if(m.status==='finalizado'&&m.finishedBy==='nob'){const later=docs.filter(d=>d.date&&m.finishedAt&&d.date>m.finishedAt&&!(d.phase>=0)&&!d.analysis?.finalization&&!NOISE.test(lower(d.title)));if(later.length){const l=later[later.length-1];m.afterFinish={n:later.length,title:l.title,number:l.number,at:l.date}}}
+  m.suggestedList=m.status==='finalizado'?'FINALIZAÇÃO DO PROCESSO':m.status==='cancelado'?(m.cancelKind==='reversal'?'CASOS EM ANÁLISE/ESPERA':'PCE CANCELADO'):m.situation==='Aguardando entrega'?'ENTREGA DA MERCADORIA':m.phase>=7?'FINANCEIRO LIQ, RDH, ADH, NOB':PHASES[m.phase].name;
   m.divergence=null;
   if(m.trelloCancelled&&m.status!=='cancelado'&&m.status!=='finalizado')m.divergence={kind:'cancel_no_proof',text:'No Trello está como cancelado, mas não há no SEI documento de cancelamento, deserção ou fracasso.'};
-  else if(m.trelloPhase===9&&m.status!=='finalizado')m.divergence={kind:'final_no_proof',text:'No Trello está como finalizado, mas o SEI ainda não tem NOB nem despacho de arquivamento.'};
+  else if(m.trelloPhase===9&&m.status==='ativo')m.divergence={kind:'final_no_proof',text:'No Trello está como finalizado, mas o SEI ainda não tem NOB nem despacho de arquivamento.'};
+  else if(m.status==='cancelado'&&!m.trelloCancelled&&!(m.cancelKind==='reversal'&&!m.cancelClosed&&m.trelloPhase!==9))m.divergence={kind:'trello_late',text:`Cancelado no SEI${m.cancelKind==='reversal'&&!m.cancelClosed?' (estorno pendente)':''}, mas o Trello ainda mostra "${p.stage}".`};
   else if(m.status==='finalizado'&&m.trelloPhase!==9&&!m.trelloCancelled)m.divergence={kind:'trello_late',text:`Finalizado no SEI (${m.finishedBy==='nob'?'NOB':'despacho'}), mas o Trello ainda mostra "${p.stage}".`};
   else if(m.trelloPhase!=null&&m.trelloPhase<9&&m.status==='ativo'&&(m.situation==='Aguardando entrega'?6:m.phase)>m.trelloPhase+(m.trelloPhase===7?1:0))m.divergence={kind:'trello_late',text:`O SEI já está em "${m.situation}", mas o Trello mostra "${p.stage}".`};
   /* durações por fase */
@@ -125,7 +136,9 @@
    if(m.divergence){const lane=m.divergence.kind==='cancel_no_proof'?'dados':'acao';add(m,lane,m.divergence.kind==='cancel_no_proof'?'r':'y','div_'+m.divergence.kind,m.divergence.kind==='cancel_no_proof'?'Cancelado sem prova no SEI':m.divergence.kind==='final_no_proof'?'Finalizado no Trello sem NOB':'Trello desatualizado',m.divergence.text,m.divergence.kind==='cancel_no_proof'?'Registrar no SEI o despacho de cancelamento/deserção e concluir o processo.':`Mover o cartão para "${m.suggestedList}".`,m.status+m.phase)}
    const byDoc={};for(const i of m.docIssues)(byDoc[i.number]=byDoc[i.number]||[]).push(i);
    for(const [n,list] of Object.entries(byDoc))add(m,'acao','r','doc_issue',`Erro no documento ${list[0].title} ${n}`,list.map(i=>i.text).join(' '),'Corrigir o documento ou registrar uma retificação.',n);
+   if(m.afterFinish&&m.status==='finalizado')add(m,'acao','y','post_finish','Movimentação depois da NOB',`${m.afterFinish.n} documento(s) depois da NOB; o último é "${m.afterFinish.title}" em ${fmt(m.afterFinish.at)}.`,'Abrir o processo e conferir se terminou mesmo. Se foi cancelado ou desfeito, usar "Marcar cancelado".',m.afterFinish.number);
    if(m.status==='finalizado'){if(m.finishedAt&&bd(m.finishedAt,now,cfg.extraHolidays)<=10)add(m,'novo','g','finished','Finalizado com sucesso',`${m.finishedBy==='nob'?'Nota de Ordem Bancária':'Despacho de arquivamento'} ${m.finishDoc||''} em ${fmt(m.finishedAt)}. ${m.leadTime!=null?'Duração: '+m.leadTime+' dias úteis.':''}`,'Entrou no quadro de produtividade.',m.finishDoc);continue}
+   if(m.status==='cancelado'&&m.cancelKind==='reversal'&&!m.cancelClosed){add(m,'acao','r','reversal_pending','Compra desfeita: estorno pendente',`Despacho ${m.reversal.doc} em ${fmt(m.reversal.at)}${m.reversal.note?': "'+m.reversal.note+'"':''}. O processo segue aberto${m.currentUnit?' em '+m.currentUnit:''}${m.idle!=null?', '+m.idle+' dias úteis sem fato novo':''}.`,'Conferir se o estorno do empenho e dos instrumentos foi feito e, depois, arquivar o processo e ajustar o Trello.',m.reversal.doc);continue}
    if(m.status==='cancelado'){add(m,'novo','n','cancelled','Cancelado / deserto',`Documento ${m.cancelDoc} em ${fmt(m.cancelledAt)}.`,'Avaliar se é preciso abrir novo processo.',m.cancelDoc);continue}
    for(const u of m.unsigned)add(m,'acao','y','unsigned','Documento sem assinatura',`${u.title} ${u.number}, criado em ${fmt(u.date)}: ${u.days} dias úteis sem assinatura.`,'Assinar ou cobrar a assinatura.',u.number);
    if(m.returned&&m.returned.days<=cfg.returnDays&&m.atCopel)add(m,'acao','r','returned','Voltou para a COPEL',`Remetido por ${m.returned.from} em ${fmt(m.returned.at)} (${m.returned.days} d.u.).`,'Dar andamento: o processo depende da COPEL.',m.returned.at);
